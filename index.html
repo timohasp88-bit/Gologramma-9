@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>5D HoloStudio — Тестовый образец</title>
+<style>
+  :root {
+    --bg: #05070d;
+    --panel: rgba(14, 19, 32, 0.88);
+    --border: rgba(255, 255, 255, 0.14);
+    --accent: #00f0ff;
+    --text: #f0f4f8;
+    --muted: #8a99b5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    height: 100dvh;
+    width: 100vw;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Парящая 5D-сцена (~80% экрана с тёмным полем для вылета частиц) */
+  #stage-wrapper {
+    position: relative;
+    width: 82vw;
+    height: 58dvh;
+    max-width: 500px;
+    border-radius: 22px;
+    border: 1px solid var(--border);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85), 0 0 30px rgba(0, 240, 255, 0.08);
+    transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: visible;
+    background: radial-gradient(circle at center, #0c1222 0%, #05070d 100%);
+    z-index: 1;
+    margin-bottom: 14dvh;
+  }
+  #stage-wrapper.fullscreen {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    border-radius: 0;
+    border: none;
+    margin-bottom: 0;
+  }
+
+  canvas#holoCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: inherit;
+    touch-action: none;
+  }
+
+  /* Скретч-слой */
+  #scratch-container {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 88%;
+    height: 58px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(10, 14, 24, 0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+  }
+  #secret-text {
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    padding: 0 12px;
+    color: #fff;
+    text-shadow: 0 0 10px var(--accent);
+  }
+  canvas#scratchCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: pointer;
+  }
+
+  /* Верхняя панель быстрых кнопок */
+  .top-bar {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .top-bar > * { pointer-events: auto; }
+
+  .pill-btn {
+    background: var(--panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 11px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: 0.2s;
+  }
+  .pill-btn:active { transform: scale(0.96); }
+  .pill-btn.active { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px rgba(0,240,255,0.25); }
+
+  /* Нижняя панель настроек для теста */
+  #controls-panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--panel);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border);
+    border-radius: 20px 20px 0 0;
+    padding: 10px 12px 16px;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 44dvh;
+    overflow-y: auto;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+  }
+  body.recipient-mode #controls-panel {
+    transform: translateY(110%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .col { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  label.tiny {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  select {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 9px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    outline: none;
+  }
+  select option { background: #0e1320; color: #fff; }
+
+  .seg-group {
+    display: flex;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-btn {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 4px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .seg-btn.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+
+  .media-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+  .photo-slot {
+    flex: 1;
+    min-width: 68px;
+    background: rgba(255,255,255,0.06);
+    border: 1px dashed rgba(255,255,255,0.25);
+    border-radius: 10px;
+    padding: 6px 4px;
+    font-size: 11px;
+    text-align: center;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .photo-slot.loaded {
+    border-style: solid;
+    border-color: var(--accent);
+    background: rgba(0, 240, 255, 0.1);
+  }
+
+  .voice-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,0.04);
+    padding: 6px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .rec-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #ff3b5c;
+    display: none; animation: blink 1s infinite;
+  }
+  .recording .rec-dot { display: inline-block; }
+  @keyframes blink { 50% { opacity: 0.2; } }
+
+  #recipient-ui {
+    position: fixed;
+    bottom: 20px;
+    left: 16px;
+    right: 16px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    z-index: 25;
+  }
+  body.recipient-mode #recipient-ui { display: flex; }
+  .cta-create {
+    background: linear-gradient(135deg, #00f0ff, #7000ff);
+    color: #fff;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 16px;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 8px 25px rgba(0, 240, 255, 0.35);
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Верхняя панель -->
+  <div class="top-bar">
+    <button class="pill-btn" id="btn-frame" onclick="toggleFrame()">🖼 Без рамки</button>
+    <button class="pill-btn" id="btn-gyro" onclick="requestGyro()">🧭 Гироскоп</button>
+    <button class="pill-btn" id="btn-view" onclick="toggleRecipientMode()">👁 Глазами получателя</button>
+  </div>
+
+  <!-- 5D-Сцена -->
+  <div id="stage-wrapper">
+    <canvas id="holoCanvas"></canvas>
+
+    <!-- Скретч-слой -->
+    <div id="scratch-container">
+      <div id="secret-text">✨ С днём рождения! Пусть каждый день сияет ярко! ✨</div>
+      <canvas id="scratchCanvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Интерфейс получателя -->
+  <div id="recipient-ui">
+    <div style="display:flex; gap:8px;">
+      <button class="pill-btn" onclick="toggleMusicPlay()">🎵 Музыка: <span id="rec-music-state">Пауза</span></button>
+      <button class="pill-btn" id="rec-play-voice" onclick="playRecordedVoice()" style="display:none;">🎤 Послушать поздравление</button>
+    </div>
+    <button class="cta-create" onclick="toggleRecipientMode()">✨ Создать такую же</button>
+  </div>
+
+  <!-- Панель настроек (Тестовый пульт) -->
+  <div id="controls-panel">
+    <!-- Выпадающие списки: Сцена и Палитра -->
+    <div class="row">
+      <div class="col">
+        <label class="tiny">1. Выбор сцены</label>
+        <select id="scene-select" onchange="changeScene(this.value)">
+          <option value="photo">🖼 Живое 5D-Фото</option>
+          <option value="heart">💓 3D-Сердце</option>
+          <option value="crown">👑 Корона</option>
+          <option value="draw">✏️ Нарисовать пальцем</option>
+        </select>
+      </div>
+      <div class="col">
+        <label class="tiny">2. Палитра свечения</label>
+        <select id="palette-select" onchange="changePalette(this.value)">
+          <option value="natural">✨ Оригинал + Неон</option>
+          <option value="cyber">💎 Кибер-Лёд</option>
+          <option value="gold">👑 Королевское Золото</option>
+          <option value="rose">🌸 Розовый Кварц</option>
+          <option value="emerald">🌿 Изумруд</option>
+          <option value="sunset">🔥 Закатный Неон</option>
+          <option value="violet">🔮 Ультрафиолет</option>
+          <option value="mono">⚪ Чистое Серебро</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Кнопки-переключатели вместо ползунков -->
+    <div class="row">
+      <div class="col">
+        <label class="tiny">Сила пульсации</label>
+        <div class="seg-group" id="pulse-group">
+          <button class="seg-btn" onclick="setPulse('soft', this)">Мягко</button>
+          <button class="seg-btn active" onclick="setPulse('beat', this)">В ритм</button>
+          <button class="seg-btn" onclick="setPulse('hard', this)">Мощно</button>
+        </div>
+      </div>
+      <div class="col">
+        <label class="tiny">Глубина 5D-объёма</label>
+        <div class="seg-group" id="depth-group">
+          <button class="seg-btn" onclick="setDepth('lite', this)">Лайт</button>
+          <button class="seg-btn active" onclick="setDepth('balance', this)">Баланс</button>
+          <button class="seg-btn" onclick="setDepth('max', this)">Максимум</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Загрузка до 3 фото + очистка кисти -->
+    <div class="media-strip" id="photo-strip">
+      <label class="photo-slot loaded" id="slot-0" onclick="selectPhotoSlot(0)">
+        📷 Фото 1 (Демо)
+        <input type="file" accept="image/*" hidden onchange="handlePhotoUpload(event, 0)">
+      </label>
+      <label class="photo-slot" id="slot-1" onclick="selectPhotoSlot(1)">
+        ➕ Фото 2
+        <input type="file" accept="image/*" hidden onchange="handlePhotoUpload(event, 1)">
+      </label>
+      <label class="photo-slot" id="slot-2" onclick="selectPhotoSlot(2)">
+        ➕ Фото 3
+        <input type="file" accept="image/*" hidden onchange="handlePhotoUpload(event, 2)">
+      </label>
+      <button class="pill-btn" onclick="triggerFileInput()" style="padding:6px 10px;">📂 Загрузить</button>
+      <button class="pill-btn" id="btn-clear-draw" onclick="clearDrawing()" style="display:none; padding:6px 10px;">🧹 Очистить</button>
+    </div>
+
+    <!-- Запись голоса (25 сек) и музыка -->
+    <div class="voice-box">
+      <button class="pill-btn" id="btn-music" onclick="toggleMusicPlay()">🎵 Вкл. бит</button>
+      <label class="pill-btn" style="cursor:pointer;">
+        🎶 Свой трек
+        <input type="file" accept="audio/*" hidden onchange="handleAudioUpload(event)">
+      </label>
+      <div style="flex:1"></div>
+      <button class="pill-btn" id="btn-rec" onclick="startRecording()">🎙 Запись</button>
+      <button class="pill-btn" id="btn-stop" onclick="stopRecording()" style="display:none; border-color:#ff3b5c; color:#ff3b5c;">
+        <span class="rec-dot"></span>⏹ <span id="rec-timer">00:25</span>
+      </button>
+      <button class="pill-btn" id="btn-play-voice" onclick="playRecordedVoice()" style="display:none; border-color:#00ff88; color:#00ff88;">
+        🎤 Послушать поздравление
+      </button>
+    </div>
+  </div>
+
+<script>
+const canvas = document.getElementById('holoCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+const STATE = {
+  scene: 'photo',
+  palette: 'natural',
+  pulseStrength: 1.0,
+  depthMultiplier: 1.0,
+  maxGrid: 176,
+  camYaw: 0,
+  camPitch: 0,
+  targetYaw: 0,
+  targetPitch: 0,
+  isFullscreen: false,
+  recipientMode: false,
+  activePhotoIdx: 0,
+  photos: [null, null, null],
+  particles: [],
+  drawnParticles: [],
+  time: 0
+};
+
+const PALETTES = {
+  natural: { tint: null, glow: '#00f0ff', bg: '#070b14' },
+  cyber:   { tint:, glow: '#00f0ff', bg: '#040a14' },
+  gold:    { tint:, glow: '#ffbe0b', bg: '#120d04' },
+  rose:    { tint:, glow: '#ff4d94', bg: '#14050c' },
+  emerald: { tint:, glow: '#00e676', bg: '#04120b' },
+  sunset:  { tint:, glow: '#ff5e3a', bg: '#140704' },
+  violet:  { tint:, glow: '#b5179e', bg: '#0c0514' },
+  mono:    { tint:, glow: '#ffffff', bg: '#08090c' }
+};
+
+let audioCtx = null;
+let analyser = null;
+let dataArray = null;
+let musicGainNode = null;
+let bgAudioEl = null;
+let isMusicPlaying = false;
+let synthInterval = null;
+
+const agcHistory = [];
+const AGC_WINDOW_MS = 3000;
+let smoothEnergy = 0;
+
+function initAudioContext() {
+  if (!audioCtx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContext();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.78;
+    dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+    musicGainNode = audioCtx.createGain();
+    musicGainNode.gain.value = 0.65;
+    musicGainNode.connect(analyser);
+    analyser.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function startDemoBeat() {
+  initAudioContext();
+  if (synthInterval) clearInterval(synthInterval);
+  let step = 0;
+  synthInterval = setInterval(() => {
+    if (!isMusicPlaying || bgAudioEl) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const isKick = step % 2 === 0;
+    osc.type = isKick ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(isKick ? 135 : 68, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+
+    gain.gain.setValueAtTime(isKick ? 0.85 : 0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    osc.connect(gain);
+    gain.connect(musicGainNode);
+    osc.start(now);
+    osc.stop(now + 0.25);
+    step++;
+  }, 460);
+}
+
+function toggleMusicPlay() {
+  initAudioContext();
+  isMusicPlaying = !isMusicPlaying;
+  document.getElementById('btn-music').textContent = isMusicPlaying ? '⏸ Пауза' : '🎵 Вкл. бит';
+  document.getElementById('btn-music').classList.toggle('active', isMusicPlaying);
+  document.getElementById('rec-music-state').textContent = isMusicPlaying ? 'Играет' : 'Пауза';
+
+  if (bgAudioEl) {
+    isMusicPlaying ? bgAudioEl.play() : bgAudioEl.pause();
+  } else {
+    if (isMusicPlaying) startDemoBeat();
+    else clearInterval(synthInterval);
+  }
+}
+
+function handleAudioUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  initAudioContext();
+  if (synthInterval) clearInterval(synthInterval);
+  if (bgAudioEl) { bgAudioEl.pause(); bgAudioEl.src = ''; }
+
+  const url = URL.createObjectURL(file);
+  bgAudioEl = new Audio(url);
+  bgAudioEl.loop = true;
+  const source = audioCtx.createMediaElementSource(bgAudioEl);
+  source.connect(musicGainNode);
+
+  isMusicPlaying = true;
+  bgAudioEl.play();
+  document.getElementById('btn-music').textContent = '⏸ Пауза';
+  document.getElementById('btn-music').classList.add('active');
+  document.getElementById('rec-music-state').textContent = 'Играет';
+}
+
+function getNormalizedMusicEnergy() {
+  if (!analyser || !isMusicPlaying) {
+    smoothEnergy *= 0.9;
+    return smoothEnergy;
+  }
+  analyser.getByteFrequencyData(dataArray);
+  let sum = 0;
+  for (let i = 0; i < 14; i++) sum += dataArray[i];
+  const raw = sum / (14 * 255);
+
+  const now = performance.now();
+  agcHistory.push({ t: now, v: raw });
+  while (agcHistory.length && now - agcHistory[0].t > AGC_WINDOW_MS) {
+    agcHistory.shift();
+  }
+
+  let peak = 0.08;
+  for (let i = 0; i < agcHistory.length; i++) {
+    if (agcHistory[i].v > peak) peak = agcHistory[i].v;
+  }
+
+  const normalized = Math.min(1.0, raw / peak);
+  if (normalized > smoothEnergy) {
+    smoothEnergy += (normalized - smoothEnergy) * 0.45;
+  } else {
+    smoothEnergy += (normalized - smoothEnergy) * 0.16;
+  }
+  return smoothEnergy;
+}
+
+let mediaRecorder = null;
+let recordedChunks = [];
+let voiceAudioUrl = null;
+let voiceAudioEl = null;
+let recCountdownInterval = null;
+let recSecondsLeft = 25;
+
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) recordedChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+      if (voiceAudioUrl) URL.revokeObjectURL(voiceAudioUrl);
+      voiceAudioUrl = URL.createObjectURL(blob);
+      stream.getTracks().forEach(t => t.stop());
+
+      document.getElementById('btn-play-voice').style.display = 'inline-flex';
+      document.getElementById('rec-play-voice').style.display = 'inline-flex';
+    };
+
+    mediaRecorder.start();
+    recSecondsLeft = 25;
+    updateRecTimerUI();
+
+    document.getElementById('btn-rec').style.display = 'none';
+    const stopBtn = document.getElementById('btn-stop');
+    stopBtn.style.display = 'inline-flex';
+    stopBtn.classList.add('recording');
+
+    recCountdownInterval = setInterval(() => {
+      recSecondsLeft--;
+      updateRecTimerUI();
+      if (recSecondsLeft <= 0) {
+        stopRecording();
+      }
+    }, 1000);
+  } catch (err) {
+    alert('Нет доступа к микрофону. Разрешите доступ в настройках браузера.');
+  }
+}
+
+function updateRecTimerUI() {
+  const s = String(Math.max(0, recSecondsLeft)).padStart(2, '0');
+  document.getElementById('rec-timer').textContent = `00:${s}`;
+}
+
+function stopRecording() {
+  clearInterval(recCountdownInterval);
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+  document.getElementById('btn-rec').style.display = 'inline-flex';
+  const stopBtn = document.getElementById('btn-stop');
+  stopBtn.style.display = 'none';
+  stopBtn.classList.remove('recording');
+}
+
+function playRecordedVoice() {
+  if (!voiceAudioUrl) return;
+  initAudioContext();
+
+  if (voiceAudioEl) {
+    voiceAudioEl.pause();
+    voiceAudioEl.currentTime = 0;
+  }
+
+  voiceAudioEl = new Audio(voiceAudioUrl);
+
+  // AUTO-DUCKING: плавно за 300 мс приглушаем музыку с 65% до 15%
+  if (musicGainNode && audioCtx) {
+    const now = audioCtx.currentTime;
+    musicGainNode.gain.cancelScheduledValues(now);
+    musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, now);
+    musicGainNode.gain.linearRampToValueAtTime(0.15, now + 0.3);
+  }
+
+  voiceAudioEl.onended = () => {
+    // Возвращаем громкость музыки обратно на 65% за 300 мс
+    if (musicGainNode && audioCtx) {
+      const now = audioCtx.currentTime;
+      musicGainNode.gain.cancelScheduledValues(now);
+      musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, now);
+      musicGainNode.gain.linearRampToValueAtTime(0.65, now + 0.3);
+    }
+  };
+
+  voiceAudioEl.play();
+}
+function buildPhotoParticles(img) {
+  const off = document.createElement('canvas');
+  const octx = off.getContext('2d');
+
+  const aspect = img.width / img.height;
+  let cols, rows;
+  if (aspect >= 1) {
+    cols = STATE.maxGrid;
+    rows = Math.round(STATE.maxGrid / aspect);
+  } else {
+    rows = STATE.maxGrid;
+    cols = Math.round(STATE.maxGrid * aspect);
+  }
+
+  off.width = cols;
+  off.height = rows;
+  octx.drawImage(img, 0, 0, cols, rows);
+  const data = octx.getImageData(0, 0, cols, rows).data;
+
+  const pts = [];
+  const halfW = cols / 2;
+  const halfH = rows / 2;
+  const normScale = 240 / Math.max(cols, rows);
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const idx = (y * cols + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const a = data[idx + 3];
+      if (a < 30) continue;
+
+      const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const nx = (x - halfW) / halfW;
+      const ny = (y - halfH) / halfH;
+      const distCenter = Math.hypot(nx, ny);
+      if (luma < 0.05 && distCenter > 0.85) continue;
+
+      // Ровная лазерная сетка строго без Math.random()
+      const px = (x - halfW) * normScale;
+      const py = (y - halfH) * normScale;
+
+      // Чистый 5D-рельеф по оси Z без искажения губ и моргания
+      const dome = Math.max(0, 1 - (nx * nx * 0.75 + ny * ny * 0.65));
+      const pz = (dome * 42 + luma * 28);
+
+      pts.push({
+        bx: px, by: py, bz: pz,
+        r, g, b,
+        luma,
+        dist: distCenter,
+        size: 1.35
+      });
+    }
+  }
+  STATE.particles = pts;
+}
+
+function createDemoPortrait() {
+  const c = document.createElement('canvas');
+  c.width = 300; c.height = 360;
+  const g = c.getContext('2d');
+
+  const bg = g.createRadialGradient(150, 170, 20, 150, 180, 180);
+  bg.addColorStop(0, '#1e3c58');
+  bg.addColorStop(1, '#070b14');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 300, 360);
+
+  g.fillStyle = '#48cae4';
+  g.beginPath();
+  g.ellipse(150, 340, 105, 75, 0, Math.PI, 0);
+  g.fill();
+
+  const faceGrad = g.createRadialGradient(145, 155, 15, 150, 165, 95);
+  faceGrad.addColorStop(0, '#ffffff');
+  faceGrad.addColorStop(0.55, '#90e0ef');
+  faceGrad.addColorStop(1, '#0077b6');
+  g.fillStyle = faceGrad;
+  g.beginPath();
+  g.ellipse(150, 165, 68, 88, 0, 0, Math.PI * 2);
+  g.fill();
+
+  g.fillStyle = '#03045e';
+  g.beginPath();
+  g.ellipse(125, 150, 10, 6, 0, 0, Math.PI * 2);
+  g.ellipse(175, 150, 10, 6, 0, 0, Math.PI * 2);
+  g.fill();
+
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(127, 148, 2.5, 0, Math.PI * 2);
+  g.arc(177, 148, 2.5, 0, Math.PI * 2);
+  g.fill();
+
+  const img = new Image();
+  img.onload = () => {
+    STATE.photos[0] = img;
+    buildPhotoParticles(img);
+  };
+  img.src = c.toDataURL();
+}
+
+function buildHeartParticles() {
+  const pts = [];
+  const count = 4200;
+  for (let i = 0; i < count; i++) {
+    const t = (i / count) * Math.PI * 2;
+    const layer = ((i * 73) % 100) / 100;
+    const scale = 6.2 * Math.sqrt(layer);
+    const x = 16 * Math.pow(Math.sin(t), 3) * scale;
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * scale;
+    const zThickness = Math.sqrt(Math.max(0, 1 - layer)) * 48;
+    const z = ((i % 2 === 0 ? 1 : -1) * zThickness) * Math.sin((i * 19) % Math.PI);
+
+    pts.push({
+      bx: x, by: y - 10, bz: z,
+      r: 255, g: 60 + Math.round(layer * 90), b: 130 + Math.round(layer * 80),
+      luma: 0.8,
+      dist: layer,
+      size: 1.4
+    });
+  }
+  STATE.particles = pts;
+}
+
+function buildCrownParticles() {
+  const pts = [];
+  const rings = 38;
+  const segs = 120;
+  for (let r = 0; r < rings; r++) {
+    const v = r / rings;
+    for (let s = 0; s < segs; s++) {
+      const u = (s / segs) * Math.PI * 2;
+      const spikes = Math.pow(Math.abs(Math.cos(u * 2.5)), 1.6) * 55;
+      const topEdge = 35 + spikes;
+      const y = 45 - v * topEdge;
+      const radius = 78 + v * 18;
+      const x = Math.cos(u) * radius;
+      const z = Math.sin(u) * radius;
+
+      const isGem = (v > 0.88 && Math.abs(Math.cos(u * 2.5)) > 0.96);
+      pts.push({
+        bx: x, by: y, bz: z,
+        r: isGem ? 0 : 255,
+        g: isGem ? 245 : 195 + Math.round(v * 50),
+        b: isGem ? 255 : 50,
+        luma: 0.9,
+        dist: v,
+        size: isGem ? 2.1 : 1.35
+      });
+    }
+  }
+  STATE.particles = pts;
+}
+let isDrawing = false;
+
+function addBrushStroke(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = ((clientX - rect.left) / rect.width - 0.5) * 280;
+  const y = ((clientY - rect.top) / rect.height - 0.5) * 340;
+
+  // Уменьшенный в 2 раза радиус распыления + живая неравномерность вдоль линии
+  const sprayRadius = 2.6;
+  const count = 4;
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const rad = Math.random() * sprayRadius;
+    const ox = Math.cos(angle) * rad;
+    const oy = Math.sin(angle) * rad;
+    const oz = (Math.random() - 0.5) * 14;
+
+    STATE.drawnParticles.push({
+      bx: x + ox,
+      by: y + oy,
+      bz: oz,
+      r: 120, g: 245, b: 255,
+      luma: 1.0,
+      dist: Math.min(1, Math.hypot(x, y) / 160),
+      size: 0.78 + Math.random() * 0.08
+    });
+  }
+  if (STATE.drawnParticles.length > 6500) {
+    STATE.drawnParticles.splice(0, STATE.drawnParticles.length - 6500);
+  }
+}
+
+function clearDrawing() {
+  STATE.drawnParticles = [];
+}
+
+let isDragging = false;
+let prevPointer = { x: 0, y: 0 };
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (STATE.scene === 'draw') {
+    isDrawing = true;
+    addBrushStroke(e.clientX, e.clientY);
+  } else {
+    isDragging = true;
+    prevPointer = { x: e.clientX, y: e.clientY };
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (isDrawing && STATE.scene === 'draw') {
+    addBrushStroke(e.clientX, e.clientY);
+  } else if (isDragging) {
+    const dx = e.clientX - prevPointer.x;
+    const dy = e.clientY - prevPointer.y;
+    prevPointer = { x: e.clientX, y: e.clientY };
+
+    // Горизонтальный поворот (camYaw) уменьшен в 2 раза, вертикальный (camPitch) как есть
+    STATE.targetYaw = Math.max(-0.45, Math.min(0.45, STATE.targetYaw + dx * 0.0025));
+    STATE.targetPitch = Math.max(-0.55, Math.min(0.55, STATE.targetPitch + dy * 0.005));
+  }
+});
+
+window.addEventListener('pointerup', () => {
+  isDrawing = false;
+  isDragging = false;
+});
+
+function requestGyro() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(res => {
+      if (res === 'granted') bindGyro();
+    });
+  } else {
+    bindGyro();
+  }
+  document.getElementById('btn-gyro').classList.add('active');
+}
+
+function bindGyro() {
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.gamma === null || e.beta === null) return;
+    // Горизонтальный поворот влево-вправо уменьшен в 2 раза
+    const rawYaw = (e.gamma / 45) * 0.45 * 0.5;
+    const rawPitch = ((e.beta - 45) / 45) * 0.45;
+    STATE.targetYaw = Math.max(-0.4, Math.min(0.4, rawYaw));
+    STATE.targetPitch = Math.max(-0.5, Math.min(0.5, rawPitch));
+  });
+}
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+function render() {
+  requestAnimationFrame(render);
+  STATE.time += 0.016;
+
+  const rect = canvas.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+
+  const pal = PALETTES[STATE.palette];
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, w, h);
+
+  STATE.camYaw += (STATE.targetYaw - STATE.camYaw) * 0.1;
+  STATE.camPitch += (STATE.targetPitch - STATE.camPitch) * 0.1;
+
+  const idleYaw = Math.sin(STATE.time * 0.7) * 0.04;
+  const idlePitch = Math.cos(STATE.time * 0.55) * 0.05;
+  const yaw = STATE.camYaw + idleYaw;
+  const pitch = STATE.camPitch + idlePitch;
+
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+  const energy = getNormalizedMusicEnergy() * STATE.pulseStrength;
+  const sourceList = STATE.scene === 'draw' ? STATE.drawnParticles : STATE.particles;
+  const fov = 420;
+  const baseScale = Math.min(w, h) / 310;
+
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (let i = 0; i < sourceList.length; i++) {
+    const p = sourceList[i];
+
+    // ЕДИНЫЙ МОНОЛИТНЫЙ КАЧ: упругая волна от центра к краям без дрожания
+    const waveFactor = Math.max(0, 1 - p.dist * 0.85);
+    const zPulse = energy * 38 * waveFactor;
+    const radialExpand = 1 + energy * 0.065 * (0.3 + p.dist * 0.7);
+
+    let x = p.bx * radialExpand;
+    let y = p.by * radialExpand;
+    let z = p.bz * STATE.depthMultiplier + zPulse;
+
+    const x1 = x * cosY - z * sinY;
+    const z1 = z * cosY + x * sinY;
+    const y2 = y * cosP - z1 * sinP;
+    const z2 = z1 * cosP + y * sinP;
+
+    const perspective = fov / (fov - z2);
+    if (perspective <= 0.1) continue;
+
+    const sx = w * 0.5 + x1 * perspective * baseScale;
+    const sy = h * 0.5 + y2 * perspective * baseScale;
+
+    let r = p.r, g = p.g, b = p.b;
+    if (pal.tint) {
+      const k = 0.35 + p.luma * 0.65;
+      r = Math.min(255, Math.round(pal.tint[0] * k));
+      g = Math.min(255, Math.round(pal.tint[1] * k));
+      b = Math.min(255, Math.round(pal.tint[2] * k));
+    }
+
+    // Фиксированный диаметр точек при ударе бита (не раздуваются в мозаику)
+    const dotSize = p.size * Math.min(1.35, perspective * 0.92);
+
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(sx - dotSize * 0.5, sy - dotSize * 0.5, dotSize, dotSize);
+  }
+
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function initScratchCard() {
+  const sc = document.getElementById('scratchCanvas');
+  const sctx = sc.getContext('2d');
+  const rect = sc.getBoundingClientRect();
+  sc.width = rect.width;
+  sc.height = rect.height;
+
+  const grad = sctx.createLinearGradient(0, 0, sc.width, sc.height);
+  grad.addColorStop(0, '#2b354f');
+  grad.addColorStop(0.5, '#4a5a82');
+  grad.addColorStop(1, '#2b354f');
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, sc.width, sc.height);
+
+  sctx.fillStyle = '#ffffff';
+  sctx.font = '600 12px sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('✨ Сотри пальцем, чтобы открыть поздравление ✨', sc.width / 2, sc.height / 2 + 4);
+
+  let scratching = false;
+  const scratchAt = (cx, cy) => {
+    const r = sc.getBoundingClientRect();
+    sctx.globalCompositeOperation = 'destination-out';
+    sctx.beginPath();
+    sctx.arc(cx - r.left, cy - r.top, 18, 0, Math.PI * 2);
+    sctx.fill();
+  };
+
+  sc.addEventListener('pointerdown', (e) => { scratching = true; scratchAt(e.clientX, e.clientY); });
+  sc.addEventListener('pointermove', (e) => { if (scratching) scratchAt(e.clientX, e.clientY); });
+  window.addEventListener('pointerup', () => { scratching = false; });
+}
+
+function toggleFrame() {
+  STATE.isFullscreen = !STATE.isFullscreen;
+  document.getElementById('stage-wrapper').classList.toggle('fullscreen', STATE.isFullscreen);
+  const btn = document.getElementById('btn-frame');
+  btn.textContent = STATE.isFullscreen ? '🪟 В рамке' : '🖼 Без рамки';
+  btn.classList.toggle('active', STATE.isFullscreen);
+  setTimeout(() => { resizeCanvas(); initScratchCard(); }, 360);
+}
+
+function toggleRecipientMode() {
+  STATE.recipientMode = !STATE.recipientMode;
+  document.body.classList.toggle('recipient-mode', STATE.recipientMode);
+  const btn = document.getElementById('btn-view');
+  btn.textContent = STATE.recipientMode ? '🛠 Режим теста' : '👁 Глазами получателя';
+  btn.classList.toggle('active', STATE.recipientMode);
+}
+
+function changeScene(val) {
+  STATE.scene = val;
+  document.getElementById('btn-clear-draw').style.display = val === 'draw' ? 'inline-flex' : 'none';
+  if (val === 'photo' && STATE.photos[STATE.activePhotoIdx]) {
+    buildPhotoParticles(STATE.photos[STATE.activePhotoIdx]);
+  } else if (val === 'heart') {
+    buildHeartParticles();
+  } else if (val === 'crown') {
+    buildCrownParticles();
+  }
+}
+
+function changePalette(val) {
+  STATE.palette = val;
+  document.documentElement.style.setProperty('--accent', PALETTES[val].glow);
+}
+
+function setPulse(level, btn) {
+  document.querySelectorAll('#pulse-group .seg-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  STATE.pulseStrength = level === 'soft' ? 0.45 : (level === 'hard' ? 1.75 : 1.0);
+}
+
+function setDepth(level, btn) {
+  document.querySelectorAll('#depth-group .seg-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  STATE.depthMultiplier = level === 'lite' ? 0.5 : (level === 'max' ? 1.65 : 1.0);
+}
+
+function selectPhotoSlot(idx) {
+  STATE.activePhotoIdx = idx;
+  document.querySelectorAll('.photo-slot').forEach((el, i) => {
+    el.style.outline = i === idx ? '2px solid var(--accent)' : 'none';
+  });
+  if (STATE.photos[idx]) {
+    STATE.scene = 'photo';
+    document.getElementById('scene-select').value = 'photo';
+    buildPhotoParticles(STATE.photos[idx]);
+  }
+}
+
+function triggerFileInput() {
+  const slot = document.getElementById(`slot-${STATE.activePhotoIdx}`);
+  const input = slot.querySelector('input[type="file"]');
+  input.click();
+}
+
+function handlePhotoUpload(e, idx) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      STATE.photos[idx] = img;
+      STATE.activePhotoIdx = idx;
+      const slotEl = document.getElementById(`slot-${idx}`);
+      slotEl.classList.add('loaded');
+      slotEl.childNodes[0].textContent = `🖼 Фото ${idx + 1} ✓`;
+      STATE.scene = 'photo';
+      document.getElementById('scene-select').value = 'photo';
+      buildPhotoParticles(img);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  resizeCanvas();
+  createDemoPortrait();
+  initScratchCard();
+  render();
+});
+</script>
+</body>
+</html>
+
+
